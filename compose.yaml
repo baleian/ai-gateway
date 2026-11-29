@@ -1,0 +1,62 @@
+# The gateway: LiteLLM, with PostgreSQL for its keys, spend logs and the
+# models and MCP servers added at run time. make up runs it together with
+# local-mcp-servers.yaml; see Makefile.
+name: ai-gateway
+
+services:
+  litellm:
+    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:v1.111.1}
+    # Adds the local MCP servers to config/litellm.yaml, then starts LiteLLM.
+    command: ["python", "-I", "/opt/ai-gateway/scripts/start-gateway.py"]
+    # Every value of .env, for os.environ/NAME in config/litellm.yaml.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?run make install first}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?run make install first}
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:?run make install first}@postgres:5432/litellm
+      LOCAL_MCP_SERVERS: ${LOCAL_MCP_SERVERS:-}
+      LITELLM_LOG: ${LITELLM_LOG:-INFO}
+    # Directories, not files: an editor that saves by replacing a file would
+    # leave a file mount pointing at the old one.
+    volumes:
+      - ./config:/app/config:ro
+      - ./scripts:/opt/ai-gateway/scripts:ro
+    ports:
+      - ${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-4000}:4000
+    # Lets a server on the Docker host be reached as host.docker.internal.
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=5)
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    restart: unless-stopped
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make install first}
+      POSTGRES_DB: litellm
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres:

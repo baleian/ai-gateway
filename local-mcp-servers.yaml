@@ -1,0 +1,34 @@
+# MCP servers that run next to the gateway. make up starts the services of
+# this file on the gateway's network, with no port on the host, and adds
+# each one that has an ai-gateway.mcp.port label to the gateway, at
+# /<service>/mcp. Remove the ones you do not need, or add others.
+#
+# A server must serve MCP over HTTP in its container: Streamable HTTP, or
+# SSE. Its labels:
+#   ai-gateway.mcp.port       the port it listens on (required)
+#   ai-gateway.mcp.path       the path of its endpoint (default /mcp)
+#   ai-gateway.mcp.transport  http, for Streamable HTTP (default), or sse
+#
+# Values of .env can be used as ${NAME}. In the gateway, a dash in a service
+# name becomes an underscore. Callers send a server's headers as
+# x-mcp-<server>-<header>, such as x-mcp-github-authorization.
+services:
+  # GitHub. Callers send their token as
+  # x-mcp-github-authorization: Bearer <token>.
+  github:
+    image: ghcr.io/github/github-mcp-server:v2.3.0
+    command: ["http", "--port", "8082"]
+    labels:
+      ai-gateway.mcp.port: "8082"
+      ai-gateway.mcp.path: /
+
+  # Grafana, at GRAFANA_URL of .env. Callers send a service account token
+  # as x-mcp-grafana-x-grafana-service-account-token: <token>. The server
+  # answers only the host names in --allowed-hosts.
+  grafana:
+    image: grafana/mcp-grafana:2.4.0
+    command: ["--transport", "streamable-http", "--allowed-hosts", "grafana:8000"]
+    environment:
+      GRAFANA_URL: ${GRAFANA_URL:-}
+    labels:
+      ai-gateway.mcp.port: "8000"

@@ -1,0 +1,56 @@
+# LiteLLM configuration of the gateway. Reference:
+# https://docs.litellm.ai/docs/proxy/configs
+#
+# Write values of .env as os.environ/NAME, so that no secret is kept here.
+# make restart reads this file again.
+
+# ---------------------------------------------------------------------------
+# Models: add the model servers to connect. For example, every model of an
+# OpenAI-compatible server, as my-server/<model>, with MY_SERVER_API_BASE
+# and MY_SERVER_API_KEY in .env:
+#
+#   - model_name: my-server/*
+#     litellm_params:
+#       model: openai/*
+#       api_base: os.environ/MY_SERVER_API_BASE
+#       api_key: os.environ/MY_SERVER_API_KEY
+#
+# Providers and their parameters: https://docs.litellm.ai/docs/providers
+# ---------------------------------------------------------------------------
+model_list:
+
+# ---------------------------------------------------------------------------
+# MCP servers: add the remote servers to connect. Each one is served at
+# /<name>/mcp. The servers of local-mcp-servers.yaml are added by make up;
+# an entry here with the same name is merged over theirs. For example:
+#
+#   my_server:
+#     url: https://mcp.example.com/mcp
+#     transport: http
+#     auth_type: none
+#     allow_all_keys: true
+#
+# Reference: https://docs.litellm.ai/docs/mcp
+# ---------------------------------------------------------------------------
+mcp_servers:
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 600
+  turn_off_message_logging: true
+  # Wildcard models (my-server/*) list the models that the server reports.
+  check_provider_endpoint: true
+  # /v1/messages calls to OpenAI-compatible servers go as Chat Completions.
+  use_chat_completions_url_for_anthropic_messages: true
+
+router_settings:
+  num_retries: 1
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  store_model_in_db: true
+  # The caller's x-* headers, and x-api-key as the provider's key, go on to
+  # the model servers.
+  forward_client_headers_to_llm_api: true
+  forward_llm_provider_auth_headers: true
