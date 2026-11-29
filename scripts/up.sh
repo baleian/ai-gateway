@@ -39,18 +39,34 @@ if [ -f "$LOCAL_FILE" ]; then
         echo "The services of $LOCAL_FILE must not publish host ports: remove ports from $published." >&2
         exit 1
     fi
+    # Passing on Authorization by its own name would pass on the gateway's
+    # key of a caller that authenticates with it; x-mcp-<server>-authorization
+    # is the way.
+    authorization=$(printf '%s' "$services" | jq -r '
+        [to_entries[]
+         | select((.value.labels["ai-gateway.mcp.extra_headers"] // "")
+                  | ascii_downcase | split(",") | map(gsub("^ +| +$"; "")) | index("authorization"))
+         | .key] | join(", ")')
+    if [ -n "$authorization" ]; then
+        echo "ai-gateway.mcp.extra_headers cannot name Authorization ($authorization): callers send it as x-mcp-<server>-authorization." >&2
+        exit 1
+    fi
     LOCAL_MCP_SERVERS=$(printf '%s' "$services" | jq -c '
         to_entries
         | map(select(.value.labels["ai-gateway.mcp.port"] != null))
         | map({
             key: (.key | ascii_downcase | gsub("[^a-z0-9_]"; "_")),
-            value: {
+            value: ({
                 url: "http://\(.key):\(.value.labels["ai-gateway.mcp.port"])\(.value.labels["ai-gateway.mcp.path"] // "/mcp")",
                 transport: (.value.labels["ai-gateway.mcp.transport"] // "http"),
                 description: "Local MCP server \(.key)",
                 auth_type: "none",
                 allow_all_keys: true
-            }})
+            } + (
+                (.value.labels["ai-gateway.mcp.extra_headers"] // "")
+                | split(",") | map(gsub("^ +| +$"; "")) | map(select(. != ""))
+                | if length > 0 then {extra_headers: .} else {} end
+            ))})
         | from_entries')
 fi
 export LOCAL_MCP_SERVERS

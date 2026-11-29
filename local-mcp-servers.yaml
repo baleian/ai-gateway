@@ -8,9 +8,13 @@
 #   ai-gateway.mcp.port       the port it listens on (required)
 #   ai-gateway.mcp.path       the path of its endpoint (default /mcp)
 #   ai-gateway.mcp.transport  http, for Streamable HTTP (default), or sse
+#   ai-gateway.mcp.extra_headers
+#                             comma-separated headers that callers may send
+#                             by their own names, such as "X-Team, X-Token"
+#                             (not Authorization)
 #
 # Values of .env can be used as ${NAME}. In the gateway, a dash in a service
-# name becomes an underscore. Callers send a server's headers as
+# name becomes an underscore. Callers can send any header of a server as
 # x-mcp-<server>-<header>, such as x-mcp-github-authorization.
 services:
   # GitHub. Callers send their token as
@@ -23,8 +27,8 @@ services:
       ai-gateway.mcp.path: /
 
   # Grafana, at GRAFANA_URL of .env. Callers send a service account token
-  # as x-mcp-grafana-x-grafana-service-account-token: <token>. The server
-  # answers only the host names in --allowed-hosts.
+  # as X-Grafana-Service-Account-Token. The server answers only the host
+  # names in --allowed-hosts.
   grafana:
     image: grafana/mcp-grafana:2.4.0
     command: ["--transport", "streamable-http", "--allowed-hosts", "grafana:8000"]
@@ -32,3 +36,4 @@ services:
       GRAFANA_URL: ${GRAFANA_URL:-}
     labels:
       ai-gateway.mcp.port: "8000"
+      ai-gateway.mcp.extra_headers: X-Grafana-Service-Account-Token, X-Grafana-Org-Id
