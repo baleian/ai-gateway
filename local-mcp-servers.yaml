@@ -6,19 +6,30 @@
 # A server must serve MCP over HTTP in its container: Streamable HTTP, or
 # SSE. Its labels:
 #   ai-gateway.mcp.port       the port it listens on (required)
-#   ai-gateway.mcp.path       the path of its endpoint (default /mcp)
+#   ai-gateway.mcp.path       the path of its endpoint inside the container,
+#                             where the gateway sends the MCP requests
+#                             (default /mcp, which most servers use; an
+#                             SSE server often uses /sse). Set it only to
+#                             the path the server's own docs give: with a
+#                             wrong one the server answers with an HTTP
+#                             error, which the gateway logs as an MCPError
+#                             with no reason.
 #   ai-gateway.mcp.transport  http, for Streamable HTTP (default), or sse
 #   ai-gateway.mcp.extra_headers
 #                             comma-separated headers that callers may send
-#                             by their own names, such as "X-Team, X-Token"
-#                             (not Authorization)
+#                             by their own names, such as "X-Team, X-Token".
+#                             With Authorization among them, callers send
+#                             the gateway's key as x-litellm-api-key: a
+#                             gateway key sent as Authorization would go on
+#                             to the server too.
 #
 # Values of .env can be used as ${NAME}. In the gateway, a dash in a service
 # name becomes an underscore. Callers can send any header of a server as
 # x-mcp-<server>-<header>, such as x-mcp-github-authorization.
 services:
   # GitHub. Callers send their token as
-  # x-mcp-github-authorization: Bearer <token>.
+  # x-mcp-github-authorization: Bearer <token>. Its HTTP server answers on
+  # any path, / included; most servers do not, so copy no path from here.
   github:
     image: ghcr.io/github/github-mcp-server:v2.3.0
     command: ["http", "--port", "8082"]
