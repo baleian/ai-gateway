@@ -30,9 +30,9 @@ pulls the images.
 - **Host port**: `GATEWAY_PORT` in `.env`. When it is empty, `make up` chooses
   a free port from 4000 up, keeps it and prints it. `GATEWAY_BIND` is
   `127.0.0.1` by default.
-- **Authentication**: `GATEWAY_AUTH` in `.env`, `true` by default. With
-  `false`, no caller needs a key for the models and the MCP servers, and the
-  admin UI and API do not work.
+- **Authentication**: `GATEWAY_AUTH` in `.env`. With `true`, every caller
+  sends a key. With `false`, the models and the MCP servers take requests
+  without a key, and the admin UI and API still take the master key.
 
 ## Run
 

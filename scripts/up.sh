@@ -156,7 +156,8 @@ echo "The gateway listens on $bind:$port ($how)."
 if [ "$auth" = on ]; then
     echo "Authentication is on: callers send a key from make key, or the master key."
 else
-    echo "Authentication is off (GATEWAY_AUTH=false): any caller that reaches $bind:$port can use it."
+    echo "Authentication is off for the models and MCP servers (GATEWAY_AUTH=false): any caller"
+    echo "that reaches $bind:$port can use them. The admin API and UI take the master key."
 fi
 echo "  API (OpenAI, Anthropic)  $url/v1"
 echo "  MCP servers              $url/<server>/mcp, all of them at $url/mcp"
