@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Starts the gateway and the servers of local-mcp-servers.yaml, or applies
 # a change to them or to .env, waits until it is healthy, and prints where it
 # is.
@@ -8,31 +8,12 @@
 # has, else the one it had last time if that is still free, else the first
 # free port from 4000 up. A chosen port is kept in .gateway-port, so the
 # gateway keeps its address from one make up to the next.
-set -euo pipefail
-
-cd "$(dirname "$0")/.."
+set -eu
+. "$(dirname "$0")/lib.sh"
+require_env
 
 STATE=.gateway-port
 FIRST_PORT=4000
-LOCAL_FILE=local-mcp-servers.yaml
-
-# make sets it; the same files when run by hand.
-if [ -z "${COMPOSE_FILE:-}" ]; then
-    COMPOSE_FILE=compose.yaml
-    [ -f "$LOCAL_FILE" ] && COMPOSE_FILE="$COMPOSE_FILE:$LOCAL_FILE"
-    export COMPOSE_FILE
-fi
-
-# The value of a setting: the environment's when it is set there, as
-# Compose does, else the last one in .env, without quotes.
-setting() {
-    local name=$1
-    if [ -n "${!name+set}" ]; then
-        printf '%s' "${!name}"
-    else
-        sed -n "s/^$name=//p" .env | tail -n 1 | sed "s/^[\"']//; s/[\"']\$//"
-    fi
-}
 
 # The MCP servers of local-mcp-servers.yaml, as LiteLLM mcp_servers entries:
 # each service with an ai-gateway.mcp.port label, reached by its service
@@ -40,13 +21,15 @@ setting() {
 # so that a change recreates it.
 LOCAL_MCP_SERVERS='{}'
 if [ -f "$LOCAL_FILE" ]; then
-    services=$(docker compose -f "$LOCAL_FILE" config --format json | jq -c '.services // {}')
-    published=$(jq -r '[to_entries[] | select((.value.ports // []) | length > 0) | .key] | join(", ")' <<<"$services")
+    local_config=$(docker compose -f "$LOCAL_FILE" config --format json)
+    services=$(printf '%s' "$local_config" | jq -c '.services // {}')
+    published=$(printf '%s' "$services" |
+        jq -r '[to_entries[] | select((.value.ports // []) | length > 0) | .key] | join(", ")')
     if [ -n "$published" ]; then
         echo "The services of $LOCAL_FILE must not publish host ports: remove ports from $published." >&2
         exit 1
     fi
-    LOCAL_MCP_SERVERS=$(jq -c '
+    LOCAL_MCP_SERVERS=$(printf '%s' "$services" | jq -c '
         to_entries
         | map(select(.value.labels["ai-gateway.mcp.port"] != null))
         | map({
@@ -58,7 +41,7 @@ if [ -f "$LOCAL_FILE" ]; then
                 auth_type: "none",
                 allow_all_keys: true
             }})
-        | from_entries' <<<"$services")
+        | from_entries')
 fi
 export LOCAL_MCP_SERVERS
 
@@ -68,17 +51,32 @@ probe=$bind
 [ "$probe" = 0.0.0.0 ] && probe=127.0.0.1
 
 # The port of the gateway that is running now, if any.
-running=$(docker compose port litellm 4000 2>/dev/null | sed -n 's/.*://p' || true)
+running=$(compose_any port litellm 4000 2>/dev/null | sed -n 's/.*://p')
 
-# Whether something other than this gateway listens on a port.
+# in_use PORT: whether something other than this gateway listens on PORT.
+# curl exits with 7 when nothing accepts the connection.
 in_use() {
-    [ "$1" != "$running" ] && timeout 1 bash -c "exec 3<>/dev/tcp/$probe/$1" 2>/dev/null
+    [ "$1" = "$running" ] && return 1
+    status=0
+    curl -s -o /dev/null --max-time 2 "http://$probe:$1/" || status=$?
+    [ "$status" -ne 7 ]
+}
+
+is_port() {
+    case $1 in
+        '' | *[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
 }
 
 free_port_from() {
-    local port
-    for ((port = $1; port < $1 + 1000; port++)); do
-        in_use "$port" || { echo "$port"; return; }
+    candidate=$1
+    while [ "$candidate" -lt $(($1 + 1000)) ]; do
+        if ! in_use "$candidate"; then
+            echo "$candidate"
+            return 0
+        fi
+        candidate=$((candidate + 1))
     done
     echo "No free port from $1 to $(($1 + 999)); set GATEWAY_PORT in .env." >&2
     exit 1
@@ -87,7 +85,7 @@ free_port_from() {
 port=$(setting GATEWAY_PORT)
 if [ -n "$port" ]; then
     chosen=false
-    if ! [[ $port =~ ^[0-9]+$ ]] || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+    if ! is_port "$port"; then
         echo "GATEWAY_PORT is not a port: $port" >&2
         exit 1
     fi
@@ -101,7 +99,7 @@ else
     last=$(cat "$STATE" 2>/dev/null || true)
     if [ -n "$running" ]; then
         port=$running
-    elif [[ $last =~ ^[0-9]+$ ]] && ! in_use "$last"; then
+    elif is_port "$last" && ! in_use "$last"; then
         port=$last
     else
         port=$(free_port_from "$FIRST_PORT")
@@ -109,18 +107,27 @@ else
 fi
 
 # When Docker cannot publish a chosen port that looked free, the next free
-# one is tried.
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+# one is tried. The output is shown and kept, and the exit status of
+# compose is kept apart from that of tee.
+log=$(temp_file)
+result=$(temp_file)
+trap 'rm -f "$log" "$result"' EXIT
 started=false
-for attempt in 1 2 3 4 5; do
-    if GATEWAY_PORT=$port docker compose up --detach --wait --remove-orphans 2>&1 | tee "$log"; then
+attempt=1
+while [ "$attempt" -le 5 ]; do
+    {
+        status=0
+        GATEWAY_PORT=$port docker compose up --detach --wait --remove-orphans 2>&1 || status=$?
+        echo "$status" > "$result"
+    } | tee "$log"
+    if [ "$(cat "$result")" -eq 0 ]; then
         started=true
         break
     fi
     if $chosen && grep -qiE "port is already allocated|ports are not available|address already in use" "$log"; then
         echo "Port $port cannot be published; trying another." >&2
         port=$(free_port_from $((port + 1)))
+        attempt=$((attempt + 1))
         continue
     fi
     exit 1
@@ -139,6 +146,6 @@ echo "The gateway listens on $bind:$port ($how)."
 echo "  API (OpenAI, Anthropic)  $url/v1"
 echo "  MCP servers              $url/<server>/mcp, all of them at $url/mcp"
 echo "  Admin UI                 $url/ui  (user admin, password: make master-key)"
-for server in $(jq -r 'keys[]' <<<"$LOCAL_MCP_SERVERS"); do
+for server in $(printf '%s' "$LOCAL_MCP_SERVERS" | jq -r 'keys[]'); do
     echo "  Local MCP server         $url/$server/mcp"
 done

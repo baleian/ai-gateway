@@ -3,12 +3,10 @@
 # gateway's secrets that is empty. A value that is already set is kept, so
 # this can run any number of times.
 set -eu
-
-cd "$(dirname "$0")/.."
+. "$(dirname "$0")/lib.sh"
 
 if [ ! -f .env ]; then
-    cp .env.example .env
-    chmod 600 .env
+    (umask 077 && cp .env.example .env)
     echo "Wrote .env from .env.example"
 fi
 
@@ -20,7 +18,12 @@ fill() {
     name=$1
     value=$2
     if grep -q "^$name=$" .env; then
-        sed -i "s|^$name=$|$name=$value|" .env
+        # Not sed -i, which BSD and GNU sed take differently. Writing back
+        # with cat keeps the file and its mode.
+        edited=$(temp_file)
+        sed "s|^$name=\$|$name=$value|" .env > "$edited"
+        cat "$edited" > .env
+        rm -f "$edited"
         echo "Generated $name"
     elif ! grep -q "^$name=" .env; then
         printf '%s=%s\n' "$name" "$value" >> .env
