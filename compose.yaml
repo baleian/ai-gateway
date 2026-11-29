@@ -17,6 +17,7 @@ services:
       LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?run make install first}
       DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:?run make install first}@postgres:5432/litellm
       LOCAL_MCP_SERVERS: ${LOCAL_MCP_SERVERS:-}
+      GATEWAY_AUTH: ${GATEWAY_AUTH:-true}
       LITELLM_LOG: ${LITELLM_LOG:-INFO}
     # Directories, not files: an editor that saves by replacing a file would
     # leave a file mount pointing at the old one.

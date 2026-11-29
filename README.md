@@ -30,6 +30,9 @@ pulls the images.
 - **Host port**: `GATEWAY_PORT` in `.env`. When it is empty, `make up` chooses
   a free port from 4000 up, keeps it and prints it. `GATEWAY_BIND` is
   `127.0.0.1` by default.
+- **Authentication**: `GATEWAY_AUTH` in `.env`, `true` by default. With
+  `false`, no caller needs a key for the models and the MCP servers, and the
+  admin UI and API do not work.
 
 ## Run
 
@@ -57,7 +60,7 @@ make check
 ## Use
 
 Authenticate with `Authorization: Bearer <key>`, where the key is a virtual
-key from `make key` or the master key.
+key from `make key` or the master key, unless `GATEWAY_AUTH` is `false`.
 
 - Models: `http://localhost:<port>/v1`, in the OpenAI and Anthropic formats.
 - MCP servers: `http://localhost:<port>/<server>/mcp` over Streamable HTTP,

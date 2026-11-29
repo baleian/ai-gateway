@@ -15,6 +15,16 @@ require_env
 STATE=.gateway-port
 FIRST_PORT=4000
 
+auth=$(setting GATEWAY_AUTH)
+case $(printf '%s' "${auth:-true}" | tr '[:upper:]' '[:lower:]') in
+    true | yes | on | 1) auth=on ;;
+    false | no | off | 0) auth=off ;;
+    *)
+        echo "GATEWAY_AUTH is true or false, not $auth" >&2
+        exit 1
+        ;;
+esac
+
 # The MCP servers of local-mcp-servers.yaml, as LiteLLM mcp_servers entries:
 # each service with an ai-gateway.mcp.port label, reached by its service
 # name on the gateway's network. The gateway gets them in LOCAL_MCP_SERVERS,
@@ -143,6 +153,11 @@ fi
 url="http://localhost:$port"
 echo
 echo "The gateway listens on $bind:$port ($how)."
+if [ "$auth" = on ]; then
+    echo "Authentication is on: callers send a key from make key, or the master key."
+else
+    echo "Authentication is off (GATEWAY_AUTH=false): any caller that reaches $bind:$port can use it."
+fi
 echo "  API (OpenAI, Anthropic)  $url/v1"
 echo "  MCP servers              $url/<server>/mcp, all of them at $url/mcp"
 echo "  Admin UI                 $url/ui  (user admin, password: make master-key)"
