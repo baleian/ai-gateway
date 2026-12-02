@@ -18,6 +18,7 @@ services:
       DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:?run make install first}@postgres:5432/litellm
       LOCAL_MCP_SERVERS: ${LOCAL_MCP_SERVERS:-}
       GATEWAY_AUTH: ${GATEWAY_AUTH:-true}
+      LOCALHOST_PORTS: ${LOCALHOST_PORTS:-}
       LITELLM_LOG: ${LITELLM_LOG:-INFO}
     # Directories, not files: an editor that saves by replacing a file would
     # leave a file mount pointing at the old one.
@@ -26,7 +27,8 @@ services:
       - ./scripts:/opt/ai-gateway/scripts:ro
     ports:
       - ${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-4000}:4000
-    # Lets a server on the Docker host be reached as host.docker.internal.
+    # Lets a server on the Docker host be reached as host.docker.internal,
+    # and as localhost too on the ports of LOCALHOST_PORTS.
     extra_hosts:
       - host.docker.internal:host-gateway
     depends_on:

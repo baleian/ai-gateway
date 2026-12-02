@@ -33,6 +33,11 @@ pulls the images.
 - **Authentication**: `GATEWAY_AUTH` in `.env`. With `true`, every caller
   sends a key. With `false`, the models and the MCP servers take requests
   without a key, and the admin UI and API still take the master key.
+- **Servers on the Docker host**: the gateway reaches them as
+  `host.docker.internal`. To reach them as `localhost` too, list their ports
+  in `LOCALHOST_PORTS` in `.env`, such as `8082,9000`: `http://localhost:8082`
+  in the gateway is then the server on port 8082 of the host, and LiteLLM may
+  fetch URLs there, such as an agent's card.
 
 ## Run
 

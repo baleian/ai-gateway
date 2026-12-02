@@ -9,12 +9,17 @@ on it.
 GATEWAY_AUTH=false adds the custom auth of gateway_auth.py: the models and
 the MCP servers then take requests without a key, while the admin API and
 the admin UI keep taking the master key.
+
+LOCALHOST_PORTS lists ports of the Docker host that the gateway reaches as
+its own localhost: localhost-ports.py forwards them, and LiteLLM may fetch
+URLs there.
 """
 
 import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 import yaml
@@ -60,11 +65,30 @@ if auth in ("false", "no", "off", "0"):
 elif auth not in ("true", "yes", "on", "1"):
     sys.exit(f"GATEWAY_AUTH is true or false, not {auth!r}")
 
+# Port 4000 of the container's localhost is the gateway itself.
+ports = (os.environ.get("LOCALHOST_PORTS") or "").replace(",", " ").split()
+if not all(port.isdigit() and 0 < int(port) < 65536 and int(port) != 4000 for port in ports):
+    sys.exit(f"LOCALHOST_PORTS lists ports of the host other than 4000, such as 8082,9000, not {' '.join(ports)!r}")
+if ports:
+    # LiteLLM fetches a URL that it is given, such as that of an agent's
+    # card, from a host that is not public only if this setting lists it.
+    settings = config.get("litellm_settings") or {}
+    allowed = settings.get("user_url_allowed_hosts") or []
+    allowed = [allowed] if isinstance(allowed, str) else list(allowed)
+    for port in ports:
+        allowed += [host for host in (f"localhost:{port}", f"127.0.0.1:{port}") if host not in allowed]
+    settings["user_url_allowed_hosts"] = allowed
+    config["litellm_settings"] = settings
+
 with open(TARGET, "w") as file:
     yaml.safe_dump(config, file, sort_keys=False)
 
 if local:
     print("Local MCP servers: " + ", ".join(sorted(local)), file=sys.stderr, flush=True)
+if ports:
+    # Outlives this script, which LiteLLM replaces below.
+    subprocess.Popen([sys.executable, "-I", os.path.join(SCRIPTS, "localhost-ports.py"), *ports])
+    print("Ports of the host as localhost: " + ", ".join(ports), file=sys.stderr, flush=True)
 
 entrypoint = "/app/docker-entrypoint.sh"
 os.execv(entrypoint, [entrypoint, "--config", TARGET, "--port", "4000"])

@@ -83,6 +83,16 @@ is_port() {
     [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
 }
 
+# The ports of the host that the gateway reaches as its own localhost. Port
+# 4000 there is the gateway itself.
+localhost_ports=$(setting LOCALHOST_PORTS | tr ',' ' ')
+for forwarded in $localhost_ports; do
+    if ! is_port "$forwarded" || [ "$forwarded" -eq 4000 ]; then
+        echo "LOCALHOST_PORTS lists ports of the host other than 4000, such as 8082,9000, not $(setting LOCALHOST_PORTS)" >&2
+        exit 1
+    fi
+done
+
 free_port_from() {
     candidate=$1
     while [ "$candidate" -lt $(($1 + 1000)) ]; do
@@ -166,6 +176,9 @@ fi
 echo "  API (OpenAI, Anthropic)  $url/v1"
 echo "  MCP servers              $url/<server>/mcp, all of them at $url/mcp"
 echo "  Admin UI                 $url/ui  (user admin, password: make master-key)"
+if [ -n "$localhost_ports" ]; then
+    echo "  Host ports as localhost  $(echo $localhost_ports | tr ' ' ',')"
+fi
 for server in $(printf '%s' "$LOCAL_MCP_SERVERS" | jq -r 'keys[]'); do
     echo "  Local MCP server         $url/$server/mcp"
 done
